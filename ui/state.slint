@@ -1,0 +1,534 @@
+// Everything the screens show and every action they can take. Rust fills the
+// properties and answers the callbacks (src/main.rs); the screens only read and call.
+
+export struct SaveRow { name: string, area: string, time: string, date: string, tag: string, shot: image, has-shot: bool }
+export struct Member { name: string, sub: string, portrait: image, has-portrait: bool, changed: bool }
+export struct Stat { label: string, note: string, value: int, minimum: int, maximum: int, mod: string, changed: bool, icon: image, has-icon: bool }
+// A list row; header rows name a group, owned rows are what the character has.
+export struct Named { id: int, name: string, note: string, icon: image, has-icon: bool, header: bool, owned: bool, changed: bool }
+export struct ItemRow { index: int, name: string, kind: string, stack: int, max-stack: int, tag: string, changed: bool, icon: image, has-icon: bool }
+export struct NpcRow {
+    index: int, name: string, portrait: image, has-portrait: bool, has-creature: bool,
+    recruited: bool, selectable: bool, in-party: bool, influence: int, has-influence: bool, changed: bool
+}
+export struct GlobalRow { index: int, name: string, kind: int, on: bool, number: int, text: string, changed: bool, other: string }
+export struct DoorRow { index: int, tag: string, note: string, locked: bool, open: bool, changed: bool }
+export struct BoxRow { index: int, name: string, note: string }
+// A copy of a game in the list of copies (overlay 20): state 0 its saves can be read, 1 no saves
+// yet (nothing checked), 2 cannot be read.
+export struct CopyRow { name: string, note: string, state: int }
+export struct PortraitRow { id: int, image: image, female: bool, current: bool }
+export struct ClassRow { index: int, name: string, level: int, maximum: int, can-remove: bool }
+// kind: the row's icon (xp, credits, level, party, align), or none
+// kind: the row's icon (ChangeIcon); picture: the game's own icon for it where the game has one (has-picture)
+export struct StoryValue { label: string, before: string, after: string, difference: string, change: int, changed: bool, kind: string, picture: image, has-picture: bool }
+export struct StoryItem { name: string, icon: image, has-icon: bool, difference: string, gained: bool }
+// One backup of the open save in the history pop-up: when it was made, where the save stood
+// then, and whether it is the one this session's saving checks.
+export struct BackupRow { when: string, detail: string, current: bool }
+// A quest's stage: 0 behind where the quest is, 1 where it is, 2 ahead.
+export struct StageRow { id: int, text: string, xp: int, end: bool, place: int }
+// One effect of finishing a quest as if played: for which ending, in plain words, whether
+// the editor can write it, and (for a branch) its choice index and whether it is chosen.
+// A row of a chapter's pop-up on the timeline: one of its quests (depth 1, opens and closes by
+// key) or a quest's stage (2), the chapter's beginning (5) or its end (6). state: 0 the button
+// goes back to it (index: the chapter to go back to), 2 it skips to it (index: the chapter to
+// skip through), 3 no button.
+export struct SkipRow { index: int, order: int, planet: string, title: string, note: string, state: int, depth: int, open: bool, key: string, tag: string, stage: int }
+// A side chapter (the Ebon Hawk, Yavin Station), shown as its ship under the galaxy map.
+// state: 0 played, 2 not.
+export struct TimelineNode { index: int, numeral: string, planet: string, title: string, state: int, pos: float }
+// A main chapter as a stop on the galaxy map, in the order of the save's route: stop is its
+// number on the route; x and y where it stands (shares of the map's width and height); look
+// what is drawn without a globe (0 a planet, 1 a ship, 2 a station). state: 0 played, 1 the
+// save is in it, 2 ahead, 3 the next stop, 4 begun and not finished. A free planet (free) can move earlier or later
+// among those of its kind (0 done, 1 begun, 2 not visited), named chip in the order row (its
+// group: "Dxun and Onderon"); here: the save is at this stop.
+export struct GalaxyStop { index: int, stop: string, planet: string, title: string, state: int, x: float, y: float, globe: image, has-globe: bool, look: int, free: bool, chip: string, earlier: bool, later: bool, kind: int, here: bool }
+// The way from one stop to the next: its box on the map (x, y, w, h, shares of the map's width
+// and height), and the curve from (ax, ay) through (cx, cy) to (bx, by), shares of the box;
+// lit where the save has gone.
+export struct GalaxyLane { x: float, y: float, w: float, h: float, ax: float, ay: float, cx: float, cy: float, bx: float, by: float, lit: bool }
+// Another save of the game on the galaxy map (index into the save list); level says whose.
+// group: its marker in tl-groups; slot: its place in the marker's ring.
+export struct TimelineSave { index: int, group: int, slot: int, name: string, area: string, time: string, level: string, story: string, shot: image, has-shot: bool }
+// The saves at one stop as one marker, at the stop's x and y: count of them, the first in tl-saves.
+export struct TimelineGroup { x: float, y: float, count: int, start: int }
+export struct SlotRow { slot: int, name: string, item: string, icon: image, has-icon: bool, empty: bool, changed: bool, art: image, has-art: bool }
+export struct CreatureRow { index: int, name: string, note: string, hp: int, max-hp: int }
+export struct MapMark { index: int, x: float, y: float, kind: int, name: string, selected: bool, face: image, has-face: bool }
+// A planet (header: opens and closes its areas) or one of its areas.
+export struct AreaRow { module: string, name: string, note: string, current: bool, viewing: bool, visited: bool, header: bool, open: bool, planet: string }
+export struct Toggle { index: int, name: string, on: bool, value: int, changed: bool }
+// A place on the galaxy map: where it stands (share of the map's width and height), and its
+// globe drawn from the game's own planet texture, lit, and the same in grey for closed.
+export struct PlanetRow { index: int, name: string, on: bool, changed: bool, x: float, y: float, globe: image, globe-off: image, has-globe: bool }
+// A Pazaak side card: its value as the card shows it ("+3", "D"), the game's card face, and
+// where on the face the value goes (a share of its height).
+export struct CardRow { index: int, label: string, value: int, changed: bool, face: image, has-face: bool, label-y: float }
+
+export global App {
+    // ---- the save list ----
+    in property <int> page: 0;
+    in property <bool> has-k1;
+    in property <bool> has-k2;
+    in property <bool> showing-k2;
+    in-out property <bool> renaming-save;
+    in-out property <bool> rename-hovered;
+    in property <[SaveRow]> saves;
+    in property <int> selected-save: 0;
+    in property <string> saves-note;
+    in property <string> empty-title;
+    in property <string> empty-note;
+    in property <image> preview-shot;
+    in property <bool> preview-has-shot;
+    in property <string> preview-name;
+    in property <string> preview-area;
+    in property <string> preview-pc;
+    in property <string> preview-time;
+    in property <string> preview-date;
+    in property <string> preview-tag;
+    in property <[image]> preview-party;
+    in property <bool> preview-read-only;
+    in property <string> preview-warning;
+    callback switch-game(bool);
+    callback select-save(int);
+    callback open-save();
+    callback show-folder();
+    callback open-saves-folder();
+    callback add-save-folder();
+    callback refresh-saves();
+    callback choose-game-folder();
+
+    // ---- settings (the gear, top right) ----
+    // Each game's folder as found or picked, and the save folders the player added (as
+    // KSE's kse.ini keeps its game and save paths).
+    in property <string> k1-folder;
+    in property <string> k2-folder;
+    in property <[string]> added-folders;
+    callback open-settings();
+    callback remove-save-folder(int);
+    callback settings-changed();
+
+    // ---- the editor ----
+    in property <int> tab: 0;
+    in property <[bool]> tab-changed;
+    in property <string> max-level;
+    in property <[Member]> members;
+    in property <int> who: 0;
+    in property <string> context-line;
+    in property <bool> is-player: true;
+    callback back();
+    callback select-who(int);
+    callback select-tab(int);
+
+    // Character
+    in property <string> name;
+    in property <bool> name-changed;
+    in property <string> classes;
+    in property <int> xp;
+    in property <int> max-xp;
+    in property <bool> xp-changed;
+    in property <string> level-note;
+    in property <int> alignment;
+    in property <bool> alignment-changed;
+    in property <[Stat]> attributes;
+    in property <string> health;
+    in property <string> health-note;
+    // Moves on at every fill of the Character tab: the Health and Force boxes take the
+    // values again, as typing in a box ends its link to them.
+    in property <int> pool-epoch;
+    // A most Health or Force typed out of reach at the creature's level (overlay 13): set the
+    // nearest it can be, or change the level (an empty label hides its button).
+    in property <string> pool-title;
+    in property <string> pool-line;
+    in property <string> pool-line2;
+    // the chart: "Max Force", the value typed, the lowest and highest most at the level now
+    // and at the level that reaches it (new-level 0: none does)
+    in property <bool> pool-chart;
+    in property <string> pool-what;
+    in property <int> pool-want;
+    in property <int> pool-level-now;
+    in property <int> pool-low;
+    in property <int> pool-high;
+    in property <int> pool-new-level;
+    in property <int> pool-new-low;
+    in property <int> pool-new-high;
+    in property <string> pool-set-label;
+    in property <string> pool-level-label;
+    callback pool-set();
+    callback pool-level();
+    callback pool-cancel();
+    // A save whose player level records do not match the classes (another editor's doing).
+    in property <string> records-warning;
+    in property <string> force;
+    in property <string> force-note;
+    in property <image> portrait;
+    in property <bool> has-portrait;
+    in property <string> look-note;
+    in property <bool> look-changed;
+    in property <string> body-name;
+    in property <string> voice-name;
+    in property <string> gender-name;
+    in property <int> hp-current;
+    in property <int> hp-max;
+    in property <int> fp-current;
+    in property <int> fp-max;
+    in property <bool> hp-changed;
+    in property <bool> fp-changed;
+    in property <bool> min1hp;
+    in property <bool> min1hp-changed;
+    in property <[ClassRow]> class-rows;
+    in property <bool> can-add-class;
+    in property <string> position-x;
+    in property <string> position-y;
+    in property <string> position-z;
+    in property <bool> position-changed;
+    callback set-name(string);
+    callback set-xp(int);
+    callback xp-to-next();
+    callback xp-to-max();
+    callback set-alignment(int);
+    callback set-attribute(int, int);
+    callback heal-all();
+    callback open-look();
+    callback pick-look(int);
+    callback open-add-class();
+    callback set-position(string, string, string);
+    callback open-body();
+    callback open-voice();
+    callback open-gender();
+    callback set-hp(int, int);
+    callback set-fp(int, int);
+    callback set-min1hp(bool);
+    callback open-classes();
+    callback set-class-level(int, int);
+    callback change-class(int);
+    callback remove-class(int);
+
+    // Abilities
+    in property <[Stat]> skills;
+    in property <[Named]> feats;
+    in property <[Named]> powers;
+    in property <int> feat-count;
+    in property <int> power-count;
+    in property <string> power-note;
+    in property <bool> can-powers;
+    callback set-skill(int, int);
+    callback search-feats(string);
+    callback add-feat(int);
+    callback remove-feat(int);
+    callback search-powers(string);
+    callback add-power(int);
+    callback remove-power(int);
+
+    // Inventory
+    in property <int> credits;
+    in property <bool> credits-changed;
+    in property <bool> has-crafting;
+    in property <int> components;
+    in property <bool> components-changed;
+    in property <int> chemicals;
+    in property <bool> chemicals-changed;
+    in property <[ItemRow]> items;
+    in property <string> inventory-note;
+    callback set-credits(int);
+    callback set-components(int);
+    callback set-chemicals(int);
+    callback set-stack(int, int);
+    callback remove-item(int);
+    callback open-add-item();
+    in property <[SlotRow]> slots;
+    callback open-slot(int);
+    // KotOR II: two weapon sets, one shown in the Equipped grid at a time
+    in property <bool> has-weapon-sets;
+    in property <int> weapon-set;
+    callback pick-weapon-set(int);
+    // The picked slot (0 none), what it holds, and the party's items that fit it.
+    in property <int> equip-slot;
+    in property <string> equip-slot-name;
+    in property <string> equip-slot-item;
+    in property <[Named]> slot-items;
+    callback equip-item(int);
+    callback unequip-slot();
+    callback copy-inventory();
+    in property <int> inventory-tab;
+    callback select-inventory-tab(int);
+
+    // Party
+    in property <[NpcRow]> npcs;
+    in property <int> party-xp;
+    in property <bool> party-xp-changed;
+    callback set-recruited(int, bool);
+    callback set-in-party(int, bool);
+    in property <int> party-size;
+    callback set-selectable(int, bool);
+    callback set-influence(int, int);
+    callback import-npc(int);
+    callback set-party-xp(int);
+
+    // Story
+    in property <int> story-section: 3;
+    in property <[GlobalRow]> variables;
+    in property <string> globals-note;
+    in property <string> compare-name;
+    in property <[DoorRow]> doors;
+    in property <[BoxRow]> boxes;
+    in property <int> selected-box: -1;
+    in property <[ItemRow]> box-items;
+    in property <string> area-note;
+    in property <[PlanetRow]> planets;
+    in property <bool> cheat-used;
+    in property <bool> cheat-changed;
+    in property <[CardRow]> pazaak;
+    in property <string> pazaak-total;
+    // Save as a New Save (Save Changes' arrow): the name asked for, then the new save written
+    in-out property <string> save-as-name;
+    callback ask-save-as();
+    callback do-save-as(string);
+    // Copy (beside Settings): the name asked for (the same pop-up, save-as-copy set), then the
+    // save as it is on disk copied into the next free slot under that name, nothing else changed
+    in-out property <bool> save-as-copy;
+    callback copy-save();
+    // History (between Copy and Settings, 2026-11-07, the maintainer): every backup of the
+    // open save, oldest first, in a pop-up (overlay 16); a row's folder shown on request
+    in property <[BackupRow]> backup-rows;
+    callback show-history();
+    callback show-backup(int);
+    // a row picked, then Revert to This Backup (2026-11-07, the maintainer): asked first in a
+    // pop-up of its own (overlay 17, message-title and message-body), then done
+    in-out property <int> backup-picked: -1;
+    callback revert-to-backup(int);
+    callback confirm-revert();
+    // Advanced, Creatures: the creature asked about is removed (W-2)
+    callback confirm-remove-creature();
+    // The saves page's pen: the selected save renamed on the game's Load screen
+    callback rename-save(string);
+    callback do-copy-save(string);
+    in property <[Named]> journal;
+    in property <[CreatureRow]> creatures;
+    in property <string> played-hours;
+    in property <string> played-minutes;
+    in property <bool> played-changed;
+    in property <string> save-name;
+    in property <bool> save-name-changed;
+    callback select-story(int);
+    callback filter-globals(string, bool);
+    // counts the times main.rs clears the feat and power searches, so their boxes clear too
+    in property <int> ability-reset;
+    // flipped after every edit: the whole window is drawn again (see app.slint)
+    in property <bool> repaint;
+    // the filter the story values list shows: its search text and Only what I changed
+    in property <string> globals-query;
+    in property <bool> globals-changed-only;
+    callback set-global-bool(int, bool);
+    callback set-global-number(int, int);
+    callback set-global-text(int, string);
+    callback open-compare();
+    callback use-other(int);
+    callback use-all-other();
+    callback set-door-locked(int, bool);
+    callback set-door-open(int, bool);
+    callback select-box(int);
+    callback remove-box-item(int);
+    callback set-box-stack(int, int);
+    callback add-box-item();
+    callback set-planet(int, bool);
+    callback set-cheat(bool);
+    callback set-pazaak(int, int);
+    // ---- the quest tracker (Story, Quests) ----
+    in property <int> quest-tab;
+    in property <[int]> quest-counts;
+    in property <bool> quest-shown;
+    in property <string> quest-title;
+    // 0 active, 1 completed, 2 not started
+    in property <int> quest-state;
+    in property <string> quest-text;
+    in property <[StageRow]> quest-stages;
+    in property <[StageRow]> quest-endings;
+    callback select-quest-tab(int);
+    callback pick-quest(int);
+    // The picked quest's stages drop down under it in the list (open), and one of them can be
+    // picked to see in full: its index in quest-stages (-1 none), its whole journal text,
+    // what its button does (0 start the quest, 1 start it at this point, 2 finish it there,
+    // 3 the quest is already here) and, for an ending, its place in quest-endings.
+    in property <bool> quest-open;
+    in property <int> stage-pick: -1;
+    in property <string> stage-text;
+    in property <int> stage-action;
+    in property <int> stage-ending: -1;
+    callback pick-stage(int);
+    // the ending the Finish Quest pop-up opens on
+    in-out property <int> finish-pick;
+    callback set-quest-stage(int);
+    callback finish-quest(int);
+    callback open-finish-quest();
+    callback remove-quest();
+    callback remove-creature(int);
+    callback set-played(string, string);
+    callback set-save-name(string);
+
+    // Map: kind 0 door, 1 exit, 2 container, 3 thing to use, 4 person, 5 map note, 6 the player, 7 a picked spot
+    in property <image> map-picture;
+    in property <bool> has-map;
+    in property <float> map-aspect: 1.72;
+    in property <float> map-clip: 0.859;
+    in property <[MapMark]> map-marks;
+    // The round game icon of each marker kind 0 to 5, for the key.
+    in property <[image]> map-icons;
+    in property <bool> map-you;
+    in property <float> map-you-x;
+    in property <float> map-you-y;
+    in property <float> map-you-angle;
+    in property <image> map-arrow;
+    in property <bool> has-arrow;
+    in property <[AreaRow]> map-areas;
+    in property <string> map-title;
+    in property <string> map-note;
+    in property <string> pick-title;
+    in property <string> pick-note;
+    in property <bool> pick-can-move;
+    in property <bool> pick-has-second;
+    in property <string> pick-move-label;
+    in property <string> pick-second-label;
+    in property <bool> pick-can-unlock;
+    in property <bool> pick-can-spawn;
+    // The picked creature is one the editor spawned, so it can be taken out again.
+    in property <bool> pick-can-remove;
+    callback remove-pick();
+    // The map shows the area the save resumes in (spawning works there only).
+    in property <bool> map-here;
+    // Another area: the ways the game leads into it, for Travel Here.
+    in property <[Named]> travel-ways;
+    callback travel(int);
+    callback toggle-planet(string);
+    // The galaxy map: the stops of the save's route, the lanes between them, where the save
+    // is (gm-here-text; aboard: on the Ebon Hawk), the note on the free planets, and whether
+    // their order was changed from the save's own.
+    in property <[GalaxyStop]> gm-stops;
+    in property <[GalaxyLane]> gm-lanes;
+    in property <bool> gm-aboard;
+    in property <string> gm-here-text;
+    in property <string> gm-free-note;
+    in property <bool> gm-reordered;
+    // a soft white glow (main.rs glow_image), tinted for halos
+    in property <image> gm-glow;
+    // a free planet one place earlier (-1) or later (1) on the route, by milestone index
+    callback route-move(int, int);
+    callback route-reset();
+    // the side chapters, shown as their ships under the map (the Ebon Hawk, Yavin Station)
+    in property <[GalaxyStop]> tl-sides;
+    in property <[TimelineSave]> tl-saves;
+    in property <[TimelineGroup]> tl-groups;
+    // A chapter clicked on the timeline: its pop-up (overlay 12) with the rows below.
+    callback open-chapter(int);
+    // the other saves are read (main.rs reads them away from the window)
+    callback timeline-ready();
+    in property <string> pop-kicker;
+    in property <string> pop-title;
+    in property <string> pop-note;
+    // the place the pop-up is about ("Tatooine"), the row picked (-1 none) and what the
+    // pop-up's button then does (0 nothing picked, 1 skip there, 2 go back there)
+    in property <string> pop-place;
+    in property <int> pop-picked: -1;
+    in property <int> pop-action;
+    in property <string> pop-detail;
+    in property <bool> story-preview-ready;
+    in property <string> story-preview-status;
+    in property <[StoryValue]> story-values;
+    in property <[StoryItem]> story-items;
+    in property <[Named]> story-grants;
+    callback refresh-story-preview();
+    // Finish Quest's preview: what else the editor does, and the steps left to the game, in
+    // lines; whether the side matters for the ending picked, and the side (0 light, 1 dark); a
+    // new ending or side asks again
+    in property <string> story-notes;
+    in property <string> story-game-notes;
+    // Skip Ahead's and Go Back's notes of what they cannot do, shown in the preview (S-9)
+    in property <string> story-problems;
+    in property <bool> quest-side-matters;
+    // per ending in quest-endings: 1 a light side ending, -1 a dark side one, 0 neither
+    in property <[int]> quest-ending-sides;
+    in-out property <int> quest-dark;
+    callback refresh-quest-preview();
+    callback story-preview-finished();
+    callback pick-row(int);
+    in property <[SkipRow]> skip-rows;
+    // The chapter asked about, before skipping (the confirm pop-up, overlay 10).
+    in property <int> skip-asked;
+    in property <string> skip-title;
+    in property <string> skip-summary;
+    // A skip that makes the player a Jedi asks which class (0 Guardian, 1 Sentinel, 2 Consular).
+    in property <bool> skip-jedi;
+    in-out property <int> skip-class: 0;
+    // A skip whose chapters end differently for a light- and a dark-side player asks which
+    // (0 light, 1 dark): the story where it branches, the credits and the alignment.
+    in property <bool> skip-side;
+    in-out property <int> skip-dark: 0;
+    // KotOR 2: a skip past level 15 without a prestige class offers one, as Kreia does
+    // (0 to 2 the side's three classes, 3 not now).
+    in property <bool> skip-prestige;
+    in-out property <int> skip-prestige-pick: 3;
+    // KotOR 2: train the companions as Jedi without their conversations (0 yes, 1 no)
+    in property <bool> skip-train;
+    in-out property <int> skip-train-pick: 0;
+    callback toggle-skip(string);
+    // going back: the pop-up (overlay 11). Items and credits always follow the story.
+    callback do-back();
+    in property <string> back-title;
+    in property <string> back-summary;
+    in-out property <int> back-alignment: 50;
+    // Go Back keeps the items and credits as they are now (off when the pop-up opens)
+    in-out property <bool> back-keep-items: false;
+    // another save of the game, opened from the timeline
+    callback open-timeline-save(int);
+    // Open in the warning that open-timeline-save shows (overlay 15)
+    callback confirm-open-save();
+    in property <length> skip-height;
+    callback do-skip();
+    callback spawn-here();
+    in property <bool> pick-is-exit;
+    callback view-area(string);
+    callback pick-mark(int);
+    callback map-click(float, float);
+    callback move-here(int);
+    callback unlock-pick();
+    callback follow-exit();
+    callback open-all-doors();
+
+    // ---- the bottom bar ----
+    in property <int> change-count;
+    in property <string> backup-path;
+    in property <string> status;
+    in property <bool> status-bad;
+    callback save-changes();
+    callback revert();
+    // the changes undone, after Revert asked (U-8)
+    callback confirm-revert-changes();
+    callback open-backups();
+
+    // ---- pop-ups: 0 none, 1 items and lists, 2 look, 3 another save, 4 message, 5 class, 6 classes, 7 settings ----
+    in property <int> overlay: 0;
+    in property <string> overlay-title;
+    in property <string> overlay-note;
+    in property <[Named]> picker;
+    in property <[string]> picker-tabs;
+    in property <[string]> picker-tabs-a;
+    in property <[string]> picker-tabs-b;
+    in property <int> picker-tab;
+    in property <string> picker-placeholder: "Type part of a name: medpac, lightsaber, g_w_ ...";
+    callback select-picker-tab(int);
+    in property <[PortraitRow]> looks;
+    in property <[SaveRow]> other-saves;
+    in property <string> message-title;
+    in property <string> message-body;
+    callback close-overlay();
+    // overlay 20, a saves folder macOS keeps closed: not asked again, or System Settings opened
+    in property <[CopyRow]> copy-rows;
+    callback blocked-not-now();
+    callback blocked-choose-folder();
+    callback open-privacy-settings();
+    callback search-picker(string);
+    callback pick(int);
+    callback pick-save(int);
+}
